@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>搜狐视频</title>
+  <link rel="stylesheet" href="../kit/ui/kit.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="kit">
+  <header class="kit-header">
+    <div class="kit-brand">
+      <div class="sohu-logo">搜</div>
+      <div>
+        <h1 data-kit-text="title">搜狐视频</h1>
+        <p><span data-kit-text="version"></span> · 本地 .ifox / 视频 → MP4</p>
+      </div>
+    </div>
+    <nav class="kit-tabs" id="tabs">
+      <button class="kit-tab active" data-view="transcode" type="button">转码</button>
+      <button class="kit-tab" data-view="jobs" type="button">转码任务 <span class="kit-count kit-hidden" id="job-count"></span></button>
+      <button class="kit-tab" data-view="history" type="button">历史记录</button>
+      <button class="kit-tab" data-view="settings" type="button">设置</button>
+    </nav>
+    <div class="kit-header-actions">
+      <span class="kit-badge" id="ffmpeg-badge" title="">检查组件…</span>
+    </div>
+  </header>
+
+  <main class="kit-main">
+    <section class="kit-view active" id="view-transcode">
+      <!-- 老版本搜狐影音：只有加密 .ifox 需要；合集里暂时没有搜狐条目，照实说明 -->
+      <div class="kit-card sohu-client-card" id="oldClientCard">
+        <div class="kit-card-header">
+          <h2>加密 .ifox 需要老版本搜狐影音</h2>
+          <span class="kit-sub">能直接转的 .ifox 不用管这一条</span>
+          <span class="kit-spacer"></span>
+          <span class="kit-badge warn" id="client-state">合集里暂无搜狐</span>
+        </div>
+        <div class="kit-card-body">
+          <div class="sohu-hint">
+            搜狐影音下载的缓存是 <code>.ifox</code>。有些只是把 MP4 改了扩展名，插件会直接无损改成 <code>.mp4</code>；
+            真正加密的 <code>.ifox</code>（外壳 + 加密载荷）本地读不出来，需要老版搜狐影音重新下载后再用专用工具脱壳，插件不内置解密、也不破解 DRM。
+          </div>
+          <div class="kit-row sohu-actions">
+            <button class="kit-btn primary kit-hidden" id="btn-old-client" type="button">下载老版搜狐影音</button>
+            <button class="kit-btn" id="btn-client-folder" type="button">打开客户端合集（兰奏云）</button>
+          </div>
+          <div class="kit-hint sohu-client-files" id="client-files"></div>
+          <div class="sohu-dlrow">
+            <span class="kit-muted small">老版本下载链接：</span>
+            <a class="sohu-link" id="client-page-url" href="https://wwbve.lanzoub.com/b00g4oezdi" rel="noreferrer">https://wwbve.lanzoub.com/b00g4oezdi</a>
+            <a class="sohu-link kit-hidden" id="client-file-url" href="#" rel="noreferrer"></a>
+          </div>
+          <div class="kit-hint sohu-client-note" id="old-client-note"></div>
+        </div>
+      </div>
+
+      <!-- 选文件 -->
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>选择文件</h2>
+          <span class="kit-sub">.ifox 或者常见视频都行；选文件夹会递归找</span>
+        </div>
+        <div class="kit-card-body">
+          <div class="kit-row sohu-actions">
+            <button class="kit-btn primary" id="btn-pick-files" type="button">添加文件</button>
+            <button class="kit-btn" id="btn-pick-folder" type="button">添加整个目录</button>
+            <button class="kit-btn ghost" id="btn-clear" type="button">清空列表</button>
+          </div>
+          <div class="sohu-urlrow sohu-pathrow">
+            <input class="kit-input" id="paths" type="text" spellcheck="false"
+                   placeholder="也可以直接粘贴 .ifox 文件或文件夹的完整路径，回车添加">
+            <button class="kit-btn" id="btn-add-paths" type="button">添加路径</button>
+          </div>
+          <div class="sohu-file-list" id="file-list"></div>
+          <div class="kit-hint" id="list-status">还没有选择文件</div>
+        </div>
+      </div>
+
+      <!-- 开始 -->
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>开始转码</h2>
+          <span class="kit-sub">MP4 直接改名复制，其它容器先无损换封装，不行再重新编码</span>
+        </div>
+        <div class="kit-card-body">
+          <div class="sohu-modes">
+            <label class="sohu-mode"><input type="radio" name="mode" value="auto"><span><b>自动</b><em>MP4 直接改名；其它先换封装，失败再重编码</em></span></label>
+            <label class="sohu-mode"><input type="radio" name="mode" value="copy"><span><b>仅无损</b><em>只换封装 / 改名，最快，画质不变；转不了就报错</em></span></label>
+            <label class="sohu-mode"><input type="radio" name="mode" value="reencode"><span><b>强制重编码</b><em>转成 H.264 + AAC，兼容性最好，较慢</em></span></label>
+          </div>
+          <div class="kit-field">
+            <label>输出目录</label>
+            <div class="kit-row nowrap">
+              <span class="kit-muted sohu-out-dir kit-ellipsis" id="out-dir">与源文件同目录</span>
+              <button class="kit-btn" id="btn-pick-out" type="button">选择目录</button>
+              <button class="kit-btn ghost" id="btn-reset-out" type="button">恢复默认</button>
+            </div>
+            <div class="kit-hint">留空就转到每个文件自己所在的目录；同名 mp4 会自动加 _1、_2，不覆盖。</div>
+          </div>
+          <div class="kit-row sohu-actions">
+            <button class="kit-btn primary lg" id="btn-start" type="button">开始转码</button>
+            <span class="kit-hint" id="mode-hint"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kit-view" id="view-jobs">
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>转码任务</h2>
+          <span class="kit-sub">进度、失败原因都在这；可以取消或重试</span>
+          <span class="kit-spacer"></span>
+          <button class="kit-btn sm" id="btn-clear-jobs" type="button">清除已完成</button>
+        </div>
+        <div class="kit-card-body" id="jobs-box"></div>
+      </div>
+    </section>
+
+    <section class="kit-view" id="view-history">
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>历史记录</h2>
+          <span class="kit-sub">转好的 MP4 会记在这里，可以搜文件名、打开文件</span>
+        </div>
+        <div class="kit-card-body" id="history-box"></div>
+      </div>
+    </section>
+
+    <section class="kit-view" id="view-settings">
+      <div class="kit-card">
+        <div class="kit-card-header"><h2>设置</h2></div>
+        <div class="kit-card-body">
+          <div class="kit-field">
+            <label for="default-out">默认输出目录</label>
+            <div class="kit-row nowrap">
+              <input class="kit-input" id="default-out" data-setting="outputDir" type="text" spellcheck="false"
+                     placeholder="留空 = 与源文件同目录">
+              <button class="kit-btn" id="btn-pick-out-default" type="button">选择目录</button>
+            </div>
+            <div class="kit-hint">留空时每个文件转到自己所在的目录。</div>
+          </div>
+          <div class="kit-field">
+            <label>转码方式</label>
+            <select class="kit-select" data-setting="mode">
+              <option value="auto">自动（先无损，不行再重编码）</option>
+              <option value="copy">只换封装 / 改名（无损、最快）</option>
+              <option value="reencode">直接重新编码</option>
+            </select>
+          </div>
+          <div class="kit-field">
+            <label>重新编码参数</label>
+            <div class="kit-row">
+              <label class="sohu-param">CRF
+                <input class="kit-input" data-setting="crf" type="number" min="18" max="32" step="1" style="width:90px">
+              </label>
+              <label class="sohu-param">preset
+                <select class="kit-select" data-setting="preset">
+                  <option value="ultrafast">ultrafast</option>
+                  <option value="superfast">superfast</option>
+                  <option value="veryfast">veryfast</option>
+                  <option value="faster">faster</option>
+                  <option value="medium">medium</option>
+                </select>
+              </label>
+              <label class="sohu-param">音频码率
+                <select class="kit-select" data-setting="audioBitrate">
+                  <option value="128k">128k</option>
+                  <option value="192k">192k</option>
+                  <option value="256k">256k</option>
+                </select>
+              </label>
+              <label class="sohu-param">同时转几个
+                <input class="kit-input" data-setting="concurrency" type="number" min="1" max="4" step="1" style="width:80px">
+              </label>
+            </div>
+            <div class="kit-hint">CRF 越大文件越小、画质越低；默认 24。同时转太多会抢硬盘。</div>
+          </div>
+          <div class="kit-field">
+            <label>组件（ffmpeg）</label>
+            <div id="tools-box"></div>
+            <div class="kit-hint">MP4 直接改名不需要 ffmpeg；其它容器换封装 / 重编码要用它，从组件市场装一次就行。</div>
+          </div>
+          <div class="sohu-note">
+            这个插件只做「本地转码」：把搜狐影音下载到本机的缓存或视频文件转成 MP4。
+            不解析网页、不下载视频，也不破解 DRM。加密的 .ifox 插件解不开，需要老版客户端 + 专用工具。
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="kit-footer">
+    <span class="kit-muted">本地转码：.ifox / 常见视频 → MP4</span>
+    <span class="kit-spacer"></span>
+    <span class="kit-muted" id="statusText"></span>
+  </footer>
+
+  <script src="../kit/ui/kit.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

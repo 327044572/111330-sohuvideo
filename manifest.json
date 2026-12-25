@@ -1,0 +1,12 @@
+{
+  "id": "com.111330.sohuvideo",
+  "name": "搜狐视频",
+  "version": "2.0.2",
+  "description": "搜狐视频本地缓存转 MP4：把搜狐影音下载的 .ifox 或常见视频一键转成 mp4，MP4 直接无损改名，其它容器换封装、失败自动重编码；带任务队列、进度、取消、失败重试、转码历史和输出目录设置，老版本客户端下载链接直接显示在界面上，不解析网页、不下载视频",
+  "author": "111330",
+  "icon": "icon.png",
+  "standalone": true,
+  "main": "main.js",
+  "minAppVersion": "2.13.0",
+  "permissions": []
+}
